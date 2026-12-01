@@ -1,0 +1,20 @@
+method,site,matched_images,positive,empty
+endoked,C1,256,251,5
+endoked,C2,301,270,31
+endoked,C3,456,455,1
+endoked,C4,227,146,81
+endoked,C5,208,206,2
+endoked,C6,88,83,5
+endoked,CVC-ClinicDB,612,612,0
+endoked,CVC-ColonDB,380,380,0
+endoked,ETIS,196,196,0
+endoked,PolypGen sequences,1430,491,939
+litemamba,C1,256,251,5
+litemamba,C2,301,270,31
+litemamba,C3,456,455,1
+litemamba,C4,227,146,81
+litemamba,C5,208,206,2
+litemamba,C6,88,83,5
+litemamba,CVC-ColonDB,380,380,0
+litemamba,ETIS,196,196,0
+litemamba,PolypGen sequences,1430,491,939

@@ -1,0 +1,668 @@
+% Include in Overleaf with \input{experiments} or paste into the report body.
+% Preamble packages used here: amsmath, booktabs, graphicx.
+% Bibliography keys: wang2026endoked, chen2026litemamba, ali2026polypdino.
+% ClinicDB and ColonDB in the tables stand for CVC-ClinicDB and CVC-ColonDB.
+% Primary inputs: outputs/19_recall/archived_{summary,per_center,by_size}.csv
+% and outputs/22_novelty_benchmarks/{students,students_by_center,students_by_size,paired}.csv.
+% The external tables use outputs/24_published_baselines/{endoked,litemamba}/{summary,by_size}.csv.
+% The false-positive area and any-foreground columns use the saved per-image counts.
+% The fitting table uses outputs/22_novelty_benchmarks/crop-controls/*/seed*/cost.csv.
+% The latency and allocation table uses the matched L4 profile in FINAL_METHODOLOGY.md.
+
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Datasets}
+% Partner analysis. Describe the acquisition sources, annotations, and
+% relevance of each dataset. Cite the original dataset papers.
+% The PolypGen breakdown by center is already in Table~\ref{tab:exp-centers}.
+% ETIS has 148 image-similarity groups. ClinicDB has 29 supplied sequences
+% merged into 28 groups. ColonDB has 282 image-similarity groups.
+% If useful, the per-fold evaluation counts are ETIS 66/65/65,
+% ClinicDB 206/206/200, and ColonDB 127/127/126.
+
+Kvasir-SEG supplies 1{,}000 labeled source images. We use 800 for
+source training and 200 for source validation. Table~\ref{tab:exp-dataset-inventory}
+lists the images evaluated in the four target still-image cohorts.
+The configured image--mask pairing retained 1{,}536 PolypGen images
+from the 1{,}537 still images in the release. One C3 image lacked a
+mask matching the expected filename.
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Retained target still-image counts. Small masks cover strictly less than 1\% of the image area.}
+\label{tab:exp-dataset-inventory}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrr}
+\toprule
+Target cohort & Evaluated & Positive & Empty & Small \\
+\midrule
+PolypGen & 1536 & 1411 & 125 & 123 \\
+ETIS & 196 & 196 & 0 & 62 \\
+ClinicDB & 612 & 612 & 0 & 13 \\
+ColonDB & 380 & 380 & 0 & 45 \\
+Total & 2,724 & 2,599 & 125 & 243 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Experimental Protocol}
+\label{sec:exp-protocol}
+
+We evaluated source-free transfer from the Kvasir-trained model to four
+still-image target cohorts. For each PolypGen center and each of the
+other three target datasets, we fixed three grouped folds. In each run,
+we fitted a separate copy of the source decoder on unlabeled images
+from two folds and evaluated it on the third. We rotated the held-out
+fold so that each image was evaluated once per seed. Target reference
+masks were used to score the predictions. The decoder updates used
+only target fitting images and their crop-based pseudo-labels.
+
+Within each PolypGen center, identical files were kept in the same
+fold. ETIS and ColonDB used image-similarity groups, and ClinicDB
+used the released sequence identifiers together with image-similarity
+grouping. We reused the same partitions for seeds 42--46. The seeds
+vary the source decoder initialization and minibatch order. Each
+crop-only fit starts from the corresponding source checkpoint and
+uses 50 Adam updates. The frozen source model is evaluated on the
+same target frames.
+
+We first compute metrics per image and average the repeated seed
+scores for that image. For PolypGen, we compute the mean within each
+of the six centers and give the centers equal weight. For other
+cohorts, we average the eligible images within the cohort. To compare
+the crop-only and frozen source models, we pair predictions by frame,
+fold, and seed. We average the paired score changes over seeds and
+use 20{,}000 bootstrap draws that resample groups within a site.
+The resulting 95\% intervals describe exploratory contrasts on the
+still-image development cohorts.
+
+\subsection{Evaluation Metrics}
+\label{sec:exp-metrics}
+
+We compare masks at the original image resolution. Let \(TP\), \(FP\),
+and \(FN\) count true-positive, false-positive, and false-negative
+foreground pixels. We compute Dice and foreground intersection over
+union (IoU) as
+\[
+\mathrm{Dice}=\frac{2TP}{2TP+FP+FN},
+\qquad
+\mathrm{IoU}=\frac{TP}{TP+FP+FN}.
+\]
+We additionally report pixel precision, pixel recall, and \(F_2\),
+which weights recall more heavily than precision:
+\[
+\begin{aligned}
+\mathrm{Precision}&=\frac{TP}{TP+FP},
+\qquad \mathrm{Recall}=\frac{TP}{TP+FN},\\
+F_2&=\frac{5TP}{5TP+FP+4FN}.
+\end{aligned}
+\]
+An undefined precision on a positive image with no predicted
+foreground is set to zero. The headline Dice, IoU, precision, recall,
+and \(F_2\) are averaged over images containing a reference polyp.
+A complete miss is a positive image with \(TP=0\). We use the term
+\emph{small polyp} for a reference mask occupying strictly less than
+\(1\%\) of the image area. This is a pixel-area measure.
+
+We also report all-image Dice, with a value of 1 when both the
+prediction and reference are empty. For the image-level detection
+analysis, a prediction is positive when its foreground covers more
+than \(0.5\%\) of the original image. This area threshold was chosen
+from the Kvasir validation grid and fixed before target scoring.
+Detection sensitivity is the fraction of positive images above that
+threshold, and empty-image specificity is the fraction of empty
+images at or below it. We also report the fraction of positive images
+with foreground IoU of at least 0.10 as a localization measure,
+as well as the fraction of empty images with any predicted foreground
+and the mean predicted foreground area on empty images. The area rule
+and the any-foreground rule quantify different kinds of false positives.
+
+\subsection{Baselines and Comparison Protocols}
+\label{sec:exp-baselines}
+
+\textbf{Local controls.}
+The frozen source model provides the primary reference for measuring
+adaptation gains. It uses the same 448-input DINOv2 encoder and source
+decoder as the proposed model. The two-decoder agreement baseline
+uses the source mask with larger weights on pixels where separately
+trained decoders agree. The stable repair baseline adds foreground
+supported by a high-resolution view and its horizontal flip, then fits
+the decoder with BCE and a recall-oriented Tversky term. We also report
+the local AdaBN and Tent-style controls on the cohorts where they were
+completed. AdaBN updates decoder batch-normalization statistics, and
+the Tent-style control minimizes prediction entropy on the unlabeled
+target fitting images.
+
+\textbf{Released checkpoints.}
+We evaluate the authors' zero-shot EndoKED-SEG
+checkpoint~\cite{wang2026endoked} and the released LiteMamba-Seg
+checkpoint~\cite{chen2026litemamba} on the same local images and
+reference masks. Each checkpoint retains its released
+preprocessing and prediction rule, and all masks are scored at the
+original image resolution. EndoKED uses per-image min--max scaling
+before thresholding, and LiteMamba-Seg uses a fixed 0.50 sigmoid
+threshold. Neither checkpoint is fitted locally. EndoKED used
+pseudo-masks derived from a private clinical corpus during its
+training. LiteMamba-Seg used a labeled development pool containing
+Kvasir-SEG and CVC-ClinicDB frames, so we exclude it from the local
+ClinicDB comparison.
+
+\textbf{Paper-reported reference.}
+PolypDINO~\cite{ali2026polypdino} trains on labeled
+Kvasir-SEG and evaluates on the six PolypGen centers without fitting
+on target images. We report its Table 1 results separately because
+its source split and target-data access differ, and identical
+handling of empty masks could not be verified.
+
+\subsection{Cross-Domain Segmentation Results}
+\label{sec:exp-cross-domain}
+
+Table~\ref{tab:exp-main} shows the main target results. Compared with
+the frozen source model, crop-only adaptation raises positive-image
+Dice by 2.72 percentage points on PolypGen, 7.62 on ETIS, 1.27 on
+ClinicDB, and 2.48 on ColonDB. ETIS has the largest absolute gain.
+The exploratory interval for ClinicDB spans zero
+(Table~\ref{tab:exp-ci}). Crop-only adaptation also has higher Dice
+than two-decoder agreement in all four cohorts. Stable repair has
+higher Dice than crop-only adaptation on ColonDB.
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Positive-image Dice (\%) for the adapted model and local controls. An em dash indicates a control without a completed result on that cohort.}
+\label{tab:exp-main}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrrr}
+\toprule
+Method & PolypGen & ETIS & ClinicDB & ColonDB \\
+\midrule
+Frozen source & 68.06 & 56.77 & 76.95 & 62.62 \\
+AdaBN (local) & 64.56 & 48.41 & --- & --- \\
+Tent-style (local) & 64.81 & 48.78 & --- & --- \\
+Two-decoder agreement & 68.83 & 58.19 & 77.40 & 64.10 \\
+Stable repair + Tversky & 68.83 & 58.31 & 77.59 & \textbf{66.28} \\
+Crop-only & \textbf{70.78} & \textbf{64.39} & \textbf{78.22} & 65.11 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Paired crop-only minus frozen-source Dice differences in percentage points. Intervals are exploratory grouped bootstrap 95\% confidence intervals.}
+\label{tab:exp-ci}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrrr}
+\toprule
+Target cohort & All positive $\Delta$ & 95\% CI & Small-positive $\Delta$ & 95\% CI \\
+\midrule
+PolypGen & $+2.72$ & $[+2.04,+3.43]$ & $+7.65$ & $[+4.39,+11.08]$ \\
+ETIS & $+7.62$ & $[+3.97,+11.44]$ & $+18.16$ & $[+10.27,+26.01]$ \\
+ClinicDB & $+1.27$ & $[-0.04,+2.93]$ & $-0.93$ & $[-6.95,+12.19]$ \\
+ColonDB & $+2.48$ & $[+0.48,+4.55]$ & $+20.16$ & $[+14.29,+26.08]$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Positive-image Dice rises at all six individual PolypGen centers
+(Table~\ref{tab:exp-centers}). C4 has the largest increase, from
+47.96\% to 54.03\%. Table~\ref{tab:exp-overlap} shows that recall and
+\(F_2\) increase and complete misses decrease in all four cohorts.
+Precision varies by cohort. The area-based detection and overlap-based
+localization results in Table~\ref{tab:exp-detection} show how often
+the model produces a large enough mask or locates the annotated
+polyp, respectively.
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Positive-image Dice by PolypGen center, with and without adaptation.}
+\label{tab:exp-centers}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrrrr}
+\toprule
+Center & All images & Positive & Source (\%) & Crop-only (\%) & $\Delta$ (pp) \\
+\midrule
+C1 & 256 & 251 & 73.32 & 75.43 & $+2.12$ \\
+C2 & 301 & 270 & 73.43 & 76.28 & $+2.84$ \\
+C3 & 456 & 455 & 80.71 & 82.06 & $+1.35$ \\
+C4 & 227 & 146 & 47.96 & 54.03 & $+6.07$ \\
+C5 & 208 & 206 & 57.02 & 59.89 & $+2.87$ \\
+C6 & 88 & 83 & 75.91 & 77.00 & $+1.10$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Foreground segmentation on the same positive still-image frames (\%). Miss is the fraction of positive images with zero foreground overlap.}
+\label{tab:exp-overlap}
+\resizebox{\linewidth}{!}{\begin{tabular}{llrrrrrr}
+\toprule
+Cohort & Method & Dice & IoU & Prec. & Recall & $F_2$ & Miss \\
+\midrule
+PolypGen & Frozen source & 68.06 & 59.06 & 70.28 & 76.06 & 70.71 & 8.27 \\
+ & Crop-only & 70.78 & 61.30 & 74.41 & 76.49 & 72.52 & 6.01 \\
+\addlinespace
+ETIS & Frozen source & 56.77 & 49.33 & 60.82 & 59.03 & 57.52 & 24.29 \\
+ & Crop-only & 64.39 & 55.18 & 70.57 & 67.67 & 65.28 & 12.76 \\
+\addlinespace
+ClinicDB & Frozen source & 76.95 & 68.22 & 84.41 & 76.99 & 76.47 & 4.67 \\
+ & Crop-only & 78.22 & 68.99 & 87.41 & 77.01 & 76.96 & 2.61 \\
+\addlinespace
+ColonDB & Frozen source & 62.62 & 52.84 & 75.87 & 60.64 & 60.84 & 11.11 \\
+ & Crop-only & 65.11 & 54.20 & 76.27 & 65.33 & 64.34 & 5.63 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Positive-frame detection and localization (\%). Detection uses predicted area $>0.5\%$. Localization uses foreground IoU $\geq 0.10$.}
+\label{tab:exp-detection}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrrr}
+\toprule
+Cohort & Det. source & Det. crop-only & Loc. source & Loc. crop-only \\
+\midrule
+PolypGen & 89.97 & 91.44 & 87.01 & 89.83 \\
+ETIS & 71.94 & 81.33 & 70.41 & 83.06 \\
+ClinicDB & 93.82 & 96.08 & 92.55 & 94.97 \\
+ColonDB & 85.16 & 90.63 & 82.58 & 88.00 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Small-Polyp Performance and False Positives}
+\label{sec:exp-small}
+
+Crop-only adaptation improves small-polyp Dice on PolypGen, ETIS,
+and ColonDB (Table~\ref{tab:exp-small}). On ETIS, small-polyp Dice
+rises from 34.52\% to 52.68\%, and complete misses fall from 49.35\%
+to 19.35\%. Recall improves and complete misses decrease on all
+four cohorts. On the 13 small-polyp images in ClinicDB, Dice moves
+from 44.31\% to 43.38\% while recall increases. The small-polyp
+intervals are reported in Table~\ref{tab:exp-ci}.
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Small-polyp performance (\%) by cohort. $n$ counts unique images with a reference polyp mask covering less than 1\% of the original image.}
+\label{tab:exp-small}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrlrrrrrr}
+\toprule
+Cohort & $n$ & Method & Dice & IoU & Prec. & Recall & $F_2$ & Miss \\
+\midrule
+PolypGen & 123 & Frozen source & 33.04 & 25.65 & 34.46 & 48.79 & 36.72 & 33.91 \\
+ &  & Crop-only & 40.69 & 31.21 & 41.76 & 56.29 & 45.19 & 23.86 \\
+\addlinespace
+ETIS & 62 & Frozen source & 34.52 & 29.45 & 34.17 & 38.49 & 36.35 & 49.35 \\
+ &  & Crop-only & 52.68 & 43.55 & 56.07 & 62.72 & 56.26 & 19.35 \\
+\addlinespace
+ClinicDB & 13 & Frozen source & 44.31 & 36.04 & 37.48 & 57.58 & 50.87 & 38.46 \\
+ &  & Crop-only & 43.38 & 33.62 & 42.54 & 64.77 & 51.61 & 23.08 \\
+\addlinespace
+ColonDB & 45 & Frozen source & 27.22 & 20.13 & 38.10 & 28.65 & 26.75 & 44.89 \\
+ &  & Crop-only & 47.38 & 35.92 & 52.89 & 54.21 & 48.88 & 16.89 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+On PolypGen, crop-only adaptation raises all-image Dice from 66.02\%
+to 68.23\%, and empty-image specificity rises from 61.43\% to 62.39\%.
+Among empty images, the share with any predicted foreground increases
+while the mean foreground area decreases. These measures distinguish
+frequent small false predictions from masks covering a larger area.
+We calculate the last two columns of Table~\ref{tab:exp-fp} by pooling
+the saved empty-image evaluations. The other three still-image cohorts
+have positive reference masks throughout, so empty-image specificity
+is undefined there.
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{All-image Dice and false positives on PolypGen still images (\%). There are 125 unique empty-reference images. Specificity gives each center equal weight. Any foreground and mean foreground area are pooled over empty image evaluations.}
+\label{tab:exp-fp}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrrr}
+\toprule
+Model & All-image Dice & Specificity & Any foreground & Mean fg. area \\
+\midrule
+Frozen source & 66.02 & 61.43 & 67.52 & 3.88 \\
+Crop-only & 68.23 & 62.39 & 69.28 & 2.65 \\
+EndoKED & 71.89 & 0.41 & 100.00 & 6.79 \\
+LiteMamba-Seg & 72.51 & 12.69 & 96.80 & 5.97 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Comparison with Published Methods}
+\label{sec:exp-published}
+
+Tables~\ref{tab:exp-checkpoints} and~\ref{tab:exp-checkpoints-small}
+compare results on positive images and on the small-polyp subset.
+EndoKED and LiteMamba-Seg achieve higher Dice in both comparisons
+wherever evaluated. The absolute scores reflect different training
+data and supervision. Our paired frozen-source comparison measures
+the effect of crop-based adaptation under the same source training
+setup.
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Positive-image scores (\%) of the proposed model and released checkpoints scored on the same local images. LiteMamba-Seg is excluded on ClinicDB because it used labeled ClinicDB data for development.}
+\label{tab:exp-checkpoints}
+\resizebox{\linewidth}{!}{\begin{tabular}{llrrrrrr}
+\toprule
+Cohort & Model & Dice & IoU & Prec. & Recall & $F_2$ & Miss \\
+\midrule
+PolypGen & Crop-only & 70.78 & 61.30 & 74.41 & 76.49 & 72.52 & 6.01 \\
+ & EndoKED & 78.55 & 70.78 & 79.92 & 84.57 & 80.58 & 2.77 \\
+ & LiteMamba-Seg & 78.75 & 71.21 & 77.00 & 86.90 & 82.08 & 3.99 \\
+\addlinespace
+ETIS & Crop-only & 64.39 & 55.18 & 70.57 & 67.67 & 65.28 & 12.76 \\
+ & EndoKED & 81.85 & 74.10 & 77.03 & 89.78 & 85.92 & 5.61 \\
+ & LiteMamba-Seg & 76.57 & 68.32 & 72.70 & 87.07 & 80.97 & 6.63 \\
+\addlinespace
+ClinicDB & Crop-only & 78.22 & 68.99 & 87.41 & 77.01 & 76.96 & 2.61 \\
+ & EndoKED & 86.81 & 79.38 & 90.40 & 87.48 & 86.75 & 0.16 \\
+\addlinespace
+ColonDB & Crop-only & 65.11 & 54.20 & 76.27 & 65.33 & 64.34 & 5.63 \\
+ & EndoKED & 80.64 & 72.10 & 82.47 & 84.01 & 81.82 & 3.42 \\
+ & LiteMamba-Seg & 78.44 & 70.45 & 80.62 & 83.27 & 80.30 & 3.95 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Small-polyp scores (\%) for the proposed model and released checkpoints on the same local subsets. $n$ counts unique small-polyp images.}
+\label{tab:exp-checkpoints-small}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrlrrrrrr}
+\toprule
+Cohort & $n$ & Model & Dice & IoU & Prec. & Recall & $F_2$ & Miss \\
+\midrule
+PolypGen & 123 & Crop-only & 40.69 & 31.21 & 41.76 & 56.29 & 45.19 & 23.86 \\
+ &  & EndoKED & 53.84 & 44.07 & 44.79 & 83.17 & 63.77 & 9.68 \\
+ &  & LiteMamba-Seg & 53.19 & 44.21 & 46.63 & 73.06 & 60.70 & 21.48 \\
+\addlinespace
+ETIS & 62 & Crop-only & 52.68 & 43.55 & 56.07 & 62.72 & 56.26 & 19.35 \\
+ &  & EndoKED & 66.16 & 57.02 & 58.68 & 79.20 & 72.59 & 17.74 \\
+ &  & LiteMamba-Seg & 56.97 & 47.81 & 51.41 & 74.86 & 63.09 & 17.74 \\
+\addlinespace
+ClinicDB & 13 & Crop-only & 43.38 & 33.62 & 42.54 & 64.77 & 51.61 & 23.08 \\
+ &  & EndoKED & 68.63 & 57.85 & 58.75 & 95.66 & 78.42 & 0.00 \\
+\addlinespace
+ColonDB & 45 & Crop-only & 47.38 & 35.92 & 52.89 & 54.21 & 48.88 & 16.89 \\
+ &  & EndoKED & 60.38 & 49.72 & 55.98 & 73.44 & 66.02 & 13.33 \\
+ &  & LiteMamba-Seg & 58.68 & 48.52 & 59.22 & 67.06 & 60.84 & 17.78 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Table~\ref{tab:exp-polypdino} gives the PolypDINO paper results for the
+six PolypGen centers. Averaging those published center scores gives
+79.74\% Dice for PolypDINO and 81.73\% with active boundary loss.
+These values are descriptive references under the authors' protocol.
+They do not establish a paired advantage on our evaluation folds.
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{PolypDINO results transcribed from the authors' Table 1 under their
+published protocol (\%). ABL is active boundary loss. The last row is
+the unweighted mean of the six displayed centers.}
+\label{tab:exp-polypdino}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrrr}
+\toprule
+& \multicolumn{3}{c}{PolypDINO} & \multicolumn{3}{c}{PolypDINO + ABL} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Center & Dice & IoU & $F_2$ & Dice & IoU & $F_2$ \\
+\midrule
+C1 & 88.58 & 79.50 & 91.07 & 91.00 & 83.48 & 91.90 \\
+C2 & 79.88 & 66.50 & 76.63 & 79.22 & 65.59 & 81.68 \\
+C3 & 88.21 & 78.91 & 89.10 & 90.34 & 82.39 & 92.65 \\
+C4 & 62.25 & 45.19 & 65.13 & 65.56 & 48.76 & 71.90 \\
+C5 & 79.89 & 66.52 & 84.88 & 82.04 & 69.55 & 82.31 \\
+C6 & 79.62 & 66.14 & 79.08 & 82.20 & 69.78 & 88.79 \\
+\midrule
+Six-center mean & 79.74 & 67.13 & 80.98 & 81.73 & 69.92 & 84.87 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Adaptation and Inference Cost}
+\label{sec:exp-cost}
+
+The deployed model contains 22.59 million parameters. Target adaptation
+updates the decoder's 535{,}233 parameters, or \(2.37\%\) of the total.
+The per-fit median for the 50 decoder updates ranges from 1.23 to
+1.35 seconds across the still-image cohorts
+(Table~\ref{tab:exp-fits}). These measurements use cached full-image
+features and precomputed teacher predictions. Total adaptation also
+requires extracting nine crop views and one full-image view per fitting
+image, predicting the crop masks, and assembling the pseudo-labels.
+The table reports native-resolution Kvasir validation Dice before
+and after adaptation.
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Decoder fitting time and source retention. The median is per completed 50-update fit with cached features and precomputed teacher predictions. Kvasir Dice is scored at native resolution.}
+\label{tab:exp-fits}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrrrr}
+\toprule
+Target cohort & Fits & Median (s) & Kvasir before (\%) & Kvasir after (\%) & $\Delta$ (pp) \\
+\midrule
+PolypGen & 90 & 1.28 & 87.09 & 85.79 & $-1.31$ \\
+ETIS & 15 & 1.23 & 87.09 & 84.57 & $-2.52$ \\
+ClinicDB & 15 & 1.35 & 87.09 & 85.57 & $-1.53$ \\
+ColonDB & 15 & 1.34 & 87.09 & 83.47 & $-3.63$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+We benchmarked batch-one inference on the same NVIDIA L4 using
+24 preloaded images, eight each from PolypGen C1, ETIS, and ColonDB.
+Each model was warmed up in two rounds and timed over four rounds.
+Latency starts from a decoded RGB image and ends when the
+native-resolution mask is returned to the CPU. It excludes disk
+I/O. We retain each model's evaluation pipeline and numeric precision.
+Ours uses FP16 encoder weights and an FP32 decoder, EndoKED uses
+FP32, and LiteMamba-Seg uses FP16 autocast. In this setup our model
+uses 53--60\% less GPU memory than the two released checkpoints.
+It has similar latency to EndoKED, and LiteMamba-Seg is faster.
+PolypDINO reports 304.20 million parameters, about 13.5 times our
+parameter count. Its latency was measured on different hardware.
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Batch-one inference on the same NVIDIA L4. Latency includes preprocessing and producing a native-resolution mask. Peak allocation is measured by PyTorch.}
+\label{tab:exp-inference}
+\resizebox{\linewidth}{!}{\begin{tabular}{lrrrr}
+\toprule
+Model & Input side & Params. (M) & Median (ms) & Peak (MiB) \\
+\midrule
+Crop-only & 448 & 22.59 & 28.4 & \textbf{75} \\
+EndoKED & 352 & 25.11 & 28.7 & 160 \\
+LiteMamba-Seg & 352 & 26.81 & \textbf{20.6} & 188 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Ablation Study}
+% Partner analysis. Explain why changing only the teacher mask isolates
+% the effect of the supervision. Discuss the PolypGen/ColonDB trade-off
+% and the uncertainty of the ETIS and ClinicDB union-versus-crop differences.
+% Use the 13-image ClinicDB small subset as a sample-size caveat.
+% Optional supporting finding: on PolypGen C2, using the union instead
+% of crop-only lowers Dice from 76.28% to 71.79% and precision from
+% 76.79% to 67.35%. The added whole-image foreground has 29.18%
+% precision on C2 and 74.26% on ColonDB.
+% On PolypGen, specificity is 61.43% for the frozen source, 62.39%
+% for crop-only, and 59.66% for the union at the same area cutoff.
+% Optional recall/F2/complete-miss rates (%), crop-only vs. union:
+% PolypGen: 76.49/72.52/6.01 vs. 81.30/73.75/5.33.
+% ETIS: 67.67/65.28/12.76 vs. 71.93/67.85/12.35.
+% CVC-ClinicDB: 77.01/76.96/2.61 vs. 82.38/79.83/2.19.
+% CVC-ColonDB: 65.33/64.34/5.63 vs. 70.81/68.17/4.11.
+
+We compare whole-image-only pseudo-labels, stitched crop-only
+pseudo-labels, and their pixelwise union. We hold the encoder, initial
+decoder, folds, seeds, and update budget fixed across the three
+adapted variants. The frozen source model provides a reference
+without adaptation. The comparison covers 405 decoder fits across
+nine target sites, five seeds, and three folds.
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Ablation on the still-image cohorts. Entries are positive-image Dice (\%). The three adapted variants use the same source initialization, grouped folds, five seeds, and 50 updates.}
+\label{tab:exp-ablation-dice}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrr}
+\toprule
+Training target & PolypGen & ETIS & ClinicDB & ColonDB \\
+\midrule
+Frozen source & 68.06 & 56.77 & 76.95 & 62.62 \\
+Whole-image only & 68.66 & 58.29 & 77.11 & 65.31 \\
+Crop-only & 70.78 & 64.39 & 78.22 & 65.11 \\
+Whole-image + crop union & 69.46 & 65.03 & 78.36 & 67.11 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Small-polyp Dice (\%) for the same ablation. The last row counts unique small-polyp images in each cohort.}
+\label{tab:exp-ablation-small}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrr}
+\toprule
+Training target & PolypGen & ETIS & ClinicDB & ColonDB \\
+\midrule
+Frozen source & 33.04 & 34.52 & 44.31 & 27.22 \\
+Whole-image only & 33.22 & 37.73 & 44.00 & 35.59 \\
+Crop-only & 40.69 & 52.68 & 43.38 & 47.38 \\
+Whole-image + crop union & 37.33 & 51.30 & 39.93 & 42.65 \\
+Small images & 123 & 62 & 13 & 45 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Paired positive-image Dice contrasts for union minus crop-only. The grouped 95\% intervals are in percentage points (pp). Holm-adjusted $p$-values are based on the eight union-versus-single-view tests across the four cohorts.}
+\label{tab:exp-ablation-effects}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrr}
+\toprule
+Cohort & $\Delta$ (pp) & 95\% CI (pp) & Adjusted $p$ \\
+\midrule
+PolypGen & $-1.32$ & $[-1.86,-0.78]$ & 0.0004 \\
+ETIS & $+0.65$ & $[-0.85,+2.21]$ & 0.8059 \\
+ClinicDB & $+0.14$ & $[-1.53,+1.73]$ & 0.8604 \\
+ColonDB & $+2.00$ & $[+0.83,+3.27]$ & 0.0081 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Crop-only gives the highest positive-image Dice on PolypGen and
+higher small-polyp Dice than the union in all four cohorts. The
+union gains 2.00 percentage points in overall Dice on ColonDB
+relative to crop-only. The paired intervals for ETIS and ClinicDB
+include zero for the union-versus-crop-only comparison.
+
+\subsection{Additional Validation and Limitations}
+% Partner analysis. Describe this as an image-level robustness check on
+% frames sampled from a separate partition of the same dataset release.
+% Discuss why the still-image gains did not carry over, the higher false
+% positive burden, and the decrease in source retention. Discuss the lack
+% of patient IDs and the limited size of the small-polyp subset.
+% Report the source-retention drop alongside Table~\ref{tab:exp-fits}.
+% The working source-retention tolerance was 0.50 percentage points.
+% The sequence-frame study used 75 decoder fits across the adapted
+% variants. The frozen source model required zero adaptation fits.
+
+We also evaluated individual images from the separate PolypGen
+sequence partition after fixing the method and comparisons. We sampled
+up to 32 frames per sequence and removed 18 images flagged by
+the image-overlap screen. The remaining set contains 1{,}430 frames
+from 46 sequence folders in 45 groups. It has 491 positive and 939 empty
+frames, with 32 small-polyp images. The three held-out folds contain
+462, 507, and 461 frames.
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Separate validation on held-out still frames sampled from PolypGen sequences (\%). Miss is zero-overlap rate on positive images. Specificity uses the fixed 0.5\% area cutoff.}
+\label{tab:exp-sequence}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrrr}
+\toprule
+Method & Pos. Dice & All Dice & Recall & $F_2$ & Miss & Spec. \\
+\midrule
+Frozen source & 56.65 & 48.61 & 62.23 & 58.28 & 15.48 & 60.55 \\
+Whole-image only & 56.49 & 47.35 & 61.94 & 58.01 & 16.54 & 61.04 \\
+Two-decoder agreement & 56.43 & 50.55 & 61.56 & 57.82 & 17.11 & 63.24 \\
+Stable repair + Tversky & 57.46 & 42.36 & 64.34 & 59.68 & 14.99 & 49.95 \\
+Crop-only & 56.68 & 40.09 & 60.52 & 57.61 & 14.18 & 49.12 \\
+Whole-image + crop union & 58.00 & 37.37 & 66.86 & 61.08 & 12.06 & 42.66 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{Paired changes for crop-only on the sequence-frame partition. Intervals use grouped bootstrap resampling. Holm adjustment applies to the two prespecified positive-image Dice contrasts.}
+\label{tab:exp-sequence-effects}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrr}
+\toprule
+Contrast & $\Delta$ (pp) & 95\% CI (pp) & Adjusted $p$ \\
+\midrule
+Positive Dice vs. source & $+0.03$ & $[-2.96,+2.83]$ & 1.00 \\
+Positive Dice vs. stable repair & $-0.78$ & $[-3.68,+1.69]$ & 1.00 \\
+All-image Dice vs. source & $-8.52$ & $[-12.00,-5.23]$ & --- \\
+Empty specificity vs. source & $-11.44$ & $[-15.73,-6.96]$ & --- \\
+Small-polyp Dice vs. source & $+0.23$ & $[-1.75,+2.09]$ & --- \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Positive-image Dice is 56.65\% for the frozen source and 56.68\%
+after crop-only adaptation. The paired interval spans zero. All-image
+Dice and empty-image specificity decrease. The share of empty images
+with any predicted foreground rises from 55.59\% to 68.58\%, and
+Kvasir validation Dice falls from 87.09\% to 84.97\%. On the
+32 small-polyp images, Dice changes from 22.24\% to 22.47\%.
+
+% Optional sensitivity checks for the analysis. Giving each sequence
+% equal weight yielded 56.15% source Dice and 54.74% crop-only Dice.
+% Restricting scoring to 1,256 frames by dropping entire groups flagged
+% in the overlap audit gave 52.69% source Dice and 51.96% crop-only Dice.
+% The latter paired contrast was -0.73 points with 95% CI [-4.60, +2.96].

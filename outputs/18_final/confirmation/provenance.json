@@ -1,0 +1,28 @@
+{
+  "CVC-ClinicDB": {
+    "archive": "data/final_confirmation/cvcclinicdb.zip",
+    "archive_sha256": "c76eafae71960364b647442d3d620b9312d201059a712d257fa55e652ac45386",
+    "raw_images": 612,
+    "excluded_overlap": 0,
+    "supplied_sequences": 29,
+    "groups": 28,
+    "fold_sizes": [
+      206,
+      206,
+      200
+    ]
+  },
+  "CVC-ColonDB": {
+    "archive": "data/final_confirmation/cvccolondb.zip",
+    "archive_sha256": "09e8898fd43be9963a4a3e2fb529fa7f388673d704a9980ea24b576a73079a50",
+    "raw_images": 380,
+    "excluded_overlap": 0,
+    "supplied_sequences": 0,
+    "groups": 282,
+    "fold_sizes": [
+      127,
+      127,
+      126
+    ]
+  }
+}

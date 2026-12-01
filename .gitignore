@@ -228,5 +228,13 @@ features/
 # Model checkpoints
 checkpoints/
 
+# Generated predictions, features, and weights written under experiment outputs
+/outputs/**/*.npy
+/outputs/**/*.npz
+/outputs/**/*.pt
+/outputs/**/*.pth
+/outputs/**/*.safetensors
+/outputs/reproduction/
+
 # Secrets
 .env

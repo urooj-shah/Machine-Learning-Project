@@ -1,0 +1,17 @@
+{
+  "prior_images": 3725,
+  "sampled": 1448,
+  "excluded": 18,
+  "frames": 1430,
+  "release_sequences": 46,
+  "groups": 45,
+  "folds": {
+    "0": 462,
+    "1": 507,
+    "2": 461
+  },
+  "release_types": {
+    "negativeOnly": 736,
+    "positive": 694
+  }
+}

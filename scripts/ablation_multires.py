@@ -97,11 +97,12 @@ def dice_loss(logits, targets):
 
 
 def train_decoder(tokens, masks, val_tokens, val_masks, grid,
-                  n_epochs=80, lr=1e-3, bs=32, seed=42):
+                  n_epochs=80, lr=1e-3, bs=32, seed=42, *, device=None):
+    device = DEVICE if device is None else device
     torch.manual_seed(seed); np.random.seed(seed)
     ds = FeatDS(tokens, masks, grid)
     dl = DataLoader(ds, batch_size=bs, shuffle=True, num_workers=0)
-    model = PatchDecoder(in_dim=384).to(DEVICE)
+    model = PatchDecoder(in_dim=384).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=n_epochs)
     bce = nn.BCEWithLogitsLoss()
@@ -109,7 +110,7 @@ def train_decoder(tokens, masks, val_tokens, val_masks, grid,
     for _ in range(n_epochs):
         model.train()
         for x, y in dl:
-            x, y = x.to(DEVICE), y.to(DEVICE)
+            x, y = x.to(device), y.to(device)
             loss = bce(model(x), y) + dice_loss(model(x), y)
             opt.zero_grad(); loss.backward(); opt.step()
         sched.step()
@@ -119,7 +120,7 @@ def train_decoder(tokens, masks, val_tokens, val_masks, grid,
         td = 0
         with torch.no_grad():
             for x, y in vdl:
-                x, y = x.to(DEVICE), y.to(DEVICE)
+                x, y = x.to(device), y.to(device)
                 p = (torch.sigmoid(model(x)) >= 0.5).float()
                 inter = (p * y).sum(dim=(1, 2, 3))
                 union = p.sum(dim=(1, 2, 3)) + y.sum(dim=(1, 2, 3))
@@ -134,14 +135,15 @@ def train_decoder(tokens, masks, val_tokens, val_masks, grid,
 
 
 @torch.no_grad()
-def get_logits(model, tokens, grid):
+def get_logits(model, tokens, grid, *, device=None):
+    device = DEVICE if device is None else device
     model.eval()
     out = []
     bs = 32 if grid == 16 else 16
     for i in range(0, len(tokens), bs):
         batch = tokens[i:i + bs]
         x = np.stack([t.reshape(grid, grid, -1).transpose(2, 0, 1) for t in batch])
-        x = torch.from_numpy(np.ascontiguousarray(x)).to(DEVICE)
+        x = torch.from_numpy(np.ascontiguousarray(x)).to(device)
         out.append(model(x).cpu().numpy()[:, 0])
     return np.concatenate(out)
 
@@ -215,7 +217,9 @@ def finetune_uniform(model, tokens, pseudo_masks, grid, seed=42):
     return adapted
 
 
-def finetune_weighted(model, tokens, pseudo_masks, weights, grid, seed=42):
+def finetune_weighted(model, tokens, pseudo_masks, weights, grid, seed=42,
+                      *, steps=FT_STEPS, device=None):
+    device = DEVICE if device is None else device
     torch.manual_seed(seed)
     adapted = copy.deepcopy(model)
     ds = WeightedDS(tokens, pseudo_masks, weights, grid)
@@ -223,11 +227,11 @@ def finetune_weighted(model, tokens, pseudo_masks, weights, grid, seed=42):
     opt = torch.optim.Adam(adapted.parameters(), lr=FT_LR)
     adapted.train()
     step = 0
-    while step < FT_STEPS:
+    while step < steps:
         for x, y, w in dl:
-            if step >= FT_STEPS:
+            if step >= steps:
                 break
-            x, y, w = x.to(DEVICE), y.to(DEVICE), w.to(DEVICE)
+            x, y, w = x.to(device), y.to(device), w.to(device)
             logits = adapted(x)
             bce = nn.functional.binary_cross_entropy_with_logits(logits, y, weight=w)
             probs = torch.sigmoid(logits)

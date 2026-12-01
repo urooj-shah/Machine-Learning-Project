@@ -1,0 +1,13 @@
+{
+  "source": "https://www.kaggle.com/datasets/nguyenvoquocduong/etis-laribpolypdb",
+  "images": 196,
+  "groups": 148,
+  "fold_sizes": [
+    66,
+    65,
+    65
+  ],
+  "decoded_pixel_matches_to_kvasir_or_polypgen": 0,
+  "grouping": "Exact decoded RGB or 63-bit DCT perceptual hash distance <= 4",
+  "patient_or_video_ids": "Unavailable in the archive"
+}

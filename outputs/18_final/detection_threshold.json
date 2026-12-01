@@ -1,0 +1,19 @@
+{
+  "area_threshold": 0.005,
+  "source": "Kvasir validation, 448 source-only, five seeds",
+  "criterion": "Largest fixed-grid cutoff losing at most one absolute sensitivity percent versus area > 0",
+  "grid_sensitivity": {
+    "0": 0.985,
+    "0.0001": 0.984,
+    "0.00025": 0.983,
+    "0.0005": 0.982,
+    "0.001": 0.982,
+    "0.0025": 0.979,
+    "0.005": 0.977,
+    "0.01": 0.968,
+    "0.02": 0.95
+  },
+  "is_positive_images": 200,
+  "empty_images": 0,
+  "rule": "prediction is positive when full-resolution foreground fraction is strictly above the cutoff"
+}

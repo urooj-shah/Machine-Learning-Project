@@ -1,0 +1,41 @@
+{
+  "sites": [
+    "C1",
+    "C2",
+    "C3",
+    "C4",
+    "C5",
+    "C6"
+  ],
+  "seeds": [
+    44
+  ],
+  "folds": [
+    0,
+    1,
+    2
+  ],
+  "smoke": false,
+  "device": "cuda",
+  "source_epochs": 80,
+  "adaptation_steps": 50,
+  "checkpoint_signature": "1801c10a7074c5ea",
+  "checkpoint_dir": "/home/usr_60300832_udst_edu_qa/mlproj/Machine-Learning-Project/checkpoints/resolution_aware",
+  "runner_sha256": "5e4c5bea669413dfd68e8f55b92dc337d68f5255681b3ded64851b0a7e089cf6",
+  "target_cache_mtime_ns": {
+    "C1_224": 1791967823575680313,
+    "C1_448": 1792357139740941248,
+    "C2_224": 1791968278772271406,
+    "C2_448": 1792357166170878198,
+    "C3_224": 1791968296434000998,
+    "C3_448": 1792357204257669435,
+    "C4_224": 1791968306290966279,
+    "C4_448": 1792357224879180709,
+    "C5_224": 1791968315031822260,
+    "C5_448": 1792357243516546571,
+    "C6_224": 1791968318776188941,
+    "C6_448": 1792357251677144630
+  },
+  "fold_sha256": "c1aa7784916e4c394b600b36f40f98136cb35e5af5baf4057e1c2462d3f7bf4a",
+  "split_note": "Folds group byte-identical images within each center. Patient independence and near-duplicate exclusion are unverified."
+}
