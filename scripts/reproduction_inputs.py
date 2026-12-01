@@ -97,8 +97,6 @@ def inputs(workflow):
         yield directory / "endoked.pth"
         yield directory / "litemamba.pth"
         yield directory / "torchvision-cache/hub/checkpoints/resnet34-b627a593.pth"
-        yield directory / "cuda_site"
-        yield directory / "libc_runtime/lib/x86_64-linux-gnu"
 
 
 def main():

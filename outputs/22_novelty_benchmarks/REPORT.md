@@ -121,7 +121,7 @@ The short RepMatters run is an architecture control and uses fewer training epoc
 
 ## Reproduce the local evaluations
 
-Run from the repository root with the existing split manifests, source checkpoints and feature caches. These are the same commands as the four-GPU runs with sites consolidated. Set `CUDA_VISIBLE_DEVICES` per worker to split cohorts across GPUs. Training logs and completion manifests are stored alongside the per-image results.
+Run from the repository root with the split manifests, source checkpoints, feature caches, and a Python environment with the required model dependencies. These are the same commands as the four-GPU runs with sites consolidated. Set `CUDA_VISIBLE_DEVICES` per worker to split cohorts across GPUs. Training logs and completion manifests are stored alongside the per-image results. [Setup for the crop controls](../../README.md#5-run-the-full-still-image-ablation)
 
 ```bash
 export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
@@ -131,12 +131,12 @@ python -B -m scripts.run_novelty_benchmarks crop-controls \
 python -B -m scripts.run_novelty_benchmarks rpanet-port \
   --sites CVC-ClinicDB CVC-ColonDB --seeds 42 43 44 45 46
 
-data/tell2adapt/.venv/bin/python -B -m scripts.run_keyvitseg_source --seed 42 --epochs 20
+python -B -m scripts.run_keyvitseg_source --seed 42 --epochs 20
 
 rpg_paths="$PWD/data/rpg_sam/upstream:$PWD/data/rpg_sam/sam2:$PWD/data/rpg_sam/site_packages"
 dino_code="$HOME/.cache/torch/hub/facebookresearch_dinov2_main"
 for site in CVC-ClinicDB CVC-ColonDB; do
-  PYTHONPATH="$rpg_paths:$dino_code" data/tell2adapt/.venv/bin/python -B \
+  PYTHONPATH="$rpg_paths:$dino_code" python -B \
     -m scripts.run_novelty_benchmarks rpg-sam --sites "$site"
 done
 

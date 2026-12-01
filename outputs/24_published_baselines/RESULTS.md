@@ -63,21 +63,7 @@ The sequence partition has 491 positive and 939 empty frames. Complete misses ha
 
 The [runner](../../scripts/run_published_polyp_baselines.py) loads the full author weights strictly and verifies their checksums. It uses the released model configurations and 352 × 352 RGB inputs, with each release's own normalization and postprocessing. For EndoKED, it sums the two logit maps, resizes to native resolution and applies sigmoid followed by per-image min–max scaling and a 0.50 threshold. Its fixed-threshold diagnostic uses the same logits and omits only the min–max step. LiteMamba uses ImageNet input normalization, FP16 inference, native-resolution logits and a 0.50 sigmoid threshold. The model wrappers use batching and the project's masks and metrics. These figures are local checkpoint evaluations. Differences from the papers' split or scoring rules can change the reported values. [EndoKED authors' zero-shot log](https://drive.google.com/file/d/16sU0U-O8rsopC5BT9MxE30yMlYVvkuTM/view) · [LiteMamba author evaluator](https://github.com/chensi20/LiteMamba-Seg/blob/13cbd14505a65cea75c59013333aca8568a6f2ae/test.py)
 
-From the repository root on the project GPU VM, use the following commands. The vendor checkouts under `data/published_baselines/` are EndoKED `8153e53c67309a039305cb9d77b3ec882dd26056` and LiteMamba-Seg `13cbd14505a65cea75c59013333aca8568a6f2ae`. Save the weights as `endoked.pth` and `litemamba.pth` there. LiteMamba's Zenodo MD5 is `76ecbeeabc2b688e869b3919af1bd9e8`. Complete per-site CSVs are reused on resume. To run inference again, archive the existing output subdirectory for that model first. [EndoKED logs](logs/endoked.log) · [ClinicDB addition and EndoKED summary](logs/endoked_clinic_and_summary.log) · [LiteMamba log](logs/litemamba.log)
-
-```bash
-CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 \
-  data/tell2adapt/.venv/bin/python -B -m scripts.run_published_polyp_baselines --model endoked
-
-baseline_dir="$PWD/data/published_baselines"
-library_dir="$baseline_dir/libc_runtime/lib/x86_64-linux-gnu"
-CUDA_VISIBLE_DEVICES=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 \
-  PYTHONPATH="$baseline_dir/cuda_site:$PWD/data/tell2adapt/.venv/lib/python3.10/site-packages" \
-  "$library_dir/ld-linux-x86-64.so.2" --library-path "$library_dir:/opt/conda/lib" \
-  /opt/conda/bin/python -B -m scripts.run_published_polyp_baselines --model litemamba
-```
-
-The LiteMamba command uses the official CUDA wheels `mamba-ssm 2.3.2.post1` and `causal-conv1d 1.6.2.post1` in `cuda_site/`, a cached ResNet-34 initializer in `torchvision-cache/hub/checkpoints/` and a workspace-local glibc 2.36 loader extracted from Debian's `libc6` package. The loader addresses an incompatibility with the VM's glibc 2.31. On systems with a compatible runtime and those extensions installed, the runner can be invoked directly through Python as in the EndoKED command. [Mamba release](https://github.com/state-spaces/mamba/releases/tag/v2.3.2.post1) · [Causal convolution release](https://github.com/Dao-AILab/causal-conv1d/releases/tag/v1.6.2.post1) · [Debian package](https://packages.debian.org/bookworm/libc6)
+The vendor checkouts under `data/published_baselines/` are EndoKED `8153e53c67309a039305cb9d77b3ec882dd26056` and LiteMamba-Seg `13cbd14505a65cea75c59013333aca8568a6f2ae`. The prepared inputs include the released weights as `endoked.pth` and `litemamba.pth` and the cached ResNet-34 initializer for LiteMamba. LiteMamba's Zenodo MD5 is `76ecbeeabc2b688e869b3919af1bd9e8`. Complete per-site CSVs are reused on resume. Choose a fresh output directory to run inference again. [Setup and rerun commands](../../README.md#optional-re-evaluate-the-published-checkpoints)
 
 ## How to cite the comparisons
 
